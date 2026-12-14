@@ -182,9 +182,32 @@ body.vr-mode #hud{padding:0}
   </div>
 </div>
 
+<script>
+/* Early startup diagnostics: this runs even if the module imports fail. */
+(() => {
+  const status = () => document.getElementById('st');
+  window.addEventListener('error', e => {
+    const el = status();
+    if (el && !window.__skVisionReady) el.textContent = 'App engine failed to load: ' + (e.message || 'JavaScript error') + '. Reload the page and check your internet connection.';
+  });
+  window.addEventListener('unhandledrejection', e => {
+    const el = status();
+    if (el && !window.__skVisionReady) el.textContent = 'App startup failed: ' + String(e.reason || 'module error').slice(0, 140);
+  });
+  document.addEventListener('click', e => {
+    if (!e.target.closest || !e.target.closest('#go')) return;
+    const el = status();
+    if (el) el.textContent = 'Starting app engine…';
+    setTimeout(() => {
+      if (!window.__skVisionReady && el) el.textContent = 'The app engine did not load. This is a page-script loading problem, not a camera permission issue. Reload in Chrome and try again.';
+    }, 1800);
+  }, true);
+})();
+</script>
 <script type="module">
 import * as THREE from 'three';
 import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
+window.__skVisionReady = true;
 {
 const $ = s => document.querySelector(s);
 const cam = $('#cam'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
