@@ -212,6 +212,7 @@ const $ = s => document.querySelector(s);
 const cam = $('#cam'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
 const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
 let W = innerWidth, H = innerHeight;
+let stereoOn = false, cssR = null, mirrorScene = null, mirrorPanels = [], camR = null, eyeL = null, eyeR = null;
 // Mobile-first rendering: avoid rendering a 2x/3x device-pixel canvas on mid-range phones.
 const DPR = Math.min(devicePixelRatio || 1, 1);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -1064,7 +1065,6 @@ function snapshot(){
 
 
 /* ---------- Cardboard / Box VR stereo renderer ---------- */
-let stereoOn = false, cssR = null, mirrorScene = null, mirrorPanels = [], camR = null, eyeL = null, eyeR = null;
 function buildStereo(){
   if (cssR) return;
   const worldEl = $('#world');
