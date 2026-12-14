@@ -100,6 +100,21 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 #start ul{margin:0 0 22px;padding-left:20px;color:#c3cce0}
 #go{width:100%;min-height:58px;font-size:19px;background:var(--acc);color:#001018;border:0}
 #st{margin-top:14px;font-size:15px;color:#9fe9ff;min-height:22px}
+
+/* Box VR side-by-side presentation */
+#vrBtn{pointer-events:auto;position:absolute;right:14px;top:max(58px,calc(env(safe-area-inset-top) + 48px));z-index:8;background:rgba(0,0,0,.72);border:1px solid var(--acc);color:var(--acc);min-height:46px;padding:0 16px;font-size:14px}
+body.vr-mode #cam{width:50vw;height:100%;left:0;right:auto;object-fit:cover}
+body.vr-mode #cam-vr-right{display:block;position:fixed;top:0;left:50vw;width:50vw;height:100%;object-fit:cover;z-index:0}
+body.vr-mode #world{display:flex;overflow:hidden}
+body.vr-mode #world .vr-eye{position:relative;width:50%;height:100%;overflow:hidden;flex:none}
+body.vr-mode #world .vr-eye>div{pointer-events:none}
+body.vr-mode #world .vr-eye.right>div{pointer-events:auto}
+body.vr-mode #gl{z-index:3}
+body.vr-mode #fx,body.vr-mode #hands{display:none}
+body.vr-mode #chip{display:none}
+body.vr-mode #vrBtn{top:auto;bottom:max(12px,env(safe-area-inset-bottom));right:12px;opacity:.78}
+body.vr-mode #hud{padding:0}
+
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -112,6 +127,7 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 <canvas id="hands"></canvas>
 
 <div id="hud">
+  <button id="vrBtn" type="button">Enter Box VR</button>
   <div id="chip"><i id="dot"></i><span id="chipT">Starting…</span></div>
   <div class="tbar" id="drawBar" hidden>
     <button class="sw sel" data-act="col" data-c="#5ee0ff" style="background:#5ee0ff"></button>
@@ -188,8 +204,10 @@ glScene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(800, 1600, 900); glScene.add(sun);
 function resize(){
   W = innerWidth; H = innerHeight;
-  camera.aspect = W / H; camera.updateProjectionMatrix();
-  css.setSize(W, H); gl.setSize(W, H, false);
+  camera.aspect = (stereoOn ? W / 2 : W) / H; camera.updateProjectionMatrix();
+  if (stereoOn && cssR){ css.setSize(W / 2, H); cssR.setSize(W / 2, H); }
+  else css.setSize(W, H);
+  gl.setSize(W, H, false);
   for (const c of [hc, env, fxc]){ c.width = W * DPR; c.height = H * DPR; }
   for (const x of [hx, ex, fx]) x.setTransform(DPR, 0, 0, DPR, 0, 0);
 }
@@ -1022,6 +1040,69 @@ function snapshot(){
   };
 }
 
+
+/* ---------- Cardboard / Box VR stereo renderer ---------- */
+let stereoOn = false, cssR = null, mirrorScene = null, mirrorPanels = [], camR = null, eyeL = null, eyeR = null;
+function buildStereo(){
+  if (cssR) return;
+  const worldEl = $('#world');
+  const leftWrap = document.createElement('div'), rightWrap = document.createElement('div');
+  leftWrap.className = 'vr-eye left'; rightWrap.className = 'vr-eye right';
+  worldEl.appendChild(leftWrap); worldEl.appendChild(rightWrap);
+  leftWrap.appendChild(css.domElement);
+  cssR = new CSS3DRenderer(); rightWrap.appendChild(cssR.domElement);
+  mirrorScene = new THREE.Scene();
+  mirrorPanels = panels.map(o => {
+    const el = o.element.cloneNode(true);
+    el.style.pointerEvents = 'none';
+    el.querySelectorAll('button,input,a,iframe').forEach(n => { n.style.pointerEvents = 'none'; });
+    const m = new CSS3DObject(el); mirrorScene.add(m); return m;
+  });
+  camR = cam.cloneNode(false); camR.id = 'cam-vr-right'; camR.srcObject = cam.srcObject;
+  camR.muted = true; camR.autoplay = true; camR.playsInline = true;
+  document.body.insertBefore(camR, $('#env'));
+  camR.play().catch(()=>{});
+  eyeL = new THREE.PerspectiveCamera(camera.fov, (W/2)/H, camera.near, camera.far);
+  eyeR = new THREE.PerspectiveCamera(camera.fov, (W/2)/H, camera.near, camera.far);
+  css.setSize(W/2,H); cssR.setSize(W/2,H);
+}
+function syncEyeCameras(){
+  const right = new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);
+  eyeL.copy(camera); eyeR.copy(camera);
+  eyeL.aspect = eyeR.aspect = (W/2)/H;
+  eyeL.position.copy(camera.position).addScaledVector(right,-30);
+  eyeR.position.copy(camera.position).addScaledVector(right,30);
+  eyeL.updateProjectionMatrix(); eyeR.updateProjectionMatrix();
+  eyeL.updateMatrixWorld(); eyeR.updateMatrixWorld();
+  panels.forEach((o,i)=>{
+    const m=mirrorPanels[i];
+    m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
+    m.visible=o.visible; m.element.hidden=o.element.hidden;
+  });
+  mirrorScene.updateMatrixWorld(true);
+}
+function drawStereo(){
+  if(!stereoOn){ gl.setScissorTest(false); gl.setViewport(0,0,W,H); gl.render(glScene,camera); if(!flatO) css.render(scene,camera); return; }
+  syncEyeCameras();
+  gl.setScissorTest(true);
+  gl.setViewport(0,0,W/2,H); gl.setScissor(0,0,W/2,H); gl.render(glScene,eyeL);
+  gl.setViewport(W/2,0,W/2,H); gl.setScissor(W/2,0,W/2,H); gl.render(glScene,eyeR);
+  gl.setScissorTest(false);
+  if(!flatO){ css.render(mirrorScene,eyeL); cssR.render(scene,eyeR); }
+}
+function toggleBoxVR(){
+  buildStereo();
+  stereoOn=!stereoOn;
+  document.body.classList.toggle('vr-mode',stereoOn);
+  cam.style.width=stereoOn?'50vw':'100%'; cam.style.left='0';
+  if(camR) camR.style.display=stereoOn?'block':'none';
+  $('#vrBtn').textContent=stereoOn?'Exit Box VR':'Enter Box VR';
+  resize();
+  if(stereoOn && screen.orientation?.lock) screen.orientation.lock('landscape').catch(()=>{});
+  toast(stereoOn?'Box VR: split-screen enabled':'Box VR disabled');
+}
+$('#vrBtn').addEventListener('click',toggleBoxVR);
+
 /* ---------- main loop ---------- */
 let prev = performance.now(), lastRenderAt = 0;
 const FRAME_INTERVAL = 1000 / 30; // cap work to 30 Hz on phones
@@ -1037,7 +1118,7 @@ function loop(now){
   updGame(dt, tips); animObjects(dt, now / 1000);
   if (world === 'space') drawEnv();
   drawFx(dt);
-  gl.render(glScene, camera); if (!flatO) css.render(scene, camera);
+  drawStereo();
   if (now - fpsT > 1000){
     renderFps = renderFrames; renderFrames = 0;
     handFps = handFrames; handFrames = 0; fpsT = now;
