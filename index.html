@@ -177,7 +177,7 @@ body.vr-mode #hud{padding:0}
       <li>Hold the phone in one hand, keep your other hand in front of the back camera</li>
       <li>Good light makes hand tracking much better</li>
     </ul>
-    <button id="go">Start</button>
+    <button id="go" type="button" onclick="if(window.__skVisionStart){window.__skVisionStart()}else{document.getElementById('st').textContent='App engine did not initialize. Refresh the page; the page script failed before startup.'}">Start</button>
     <div id="st"></div>
   </div>
 </div>
@@ -207,7 +207,6 @@ body.vr-mode #hud{padding:0}
 <script type="module">
 import * as THREE from 'three';
 import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
-window.__skVisionReady = true;
 {
 const $ = s => document.querySelector(s);
 const cam = $('#cam'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
@@ -1156,7 +1155,7 @@ addEventListener('pointermove', e => { if (touchTip) touchTip = [e.clientX, e.cl
 addEventListener('pointerup', () => { touchTip = null; });
 
 /* ---------- start ---------- */
-$('#go').addEventListener('click', async () => {
+window.__skVisionStart = async () => {
   const stEl = $('#st'), st = t => stEl.textContent = t;
   $('#go').disabled = true;
   try {
@@ -1179,7 +1178,8 @@ $('#go').addEventListener('click', async () => {
   addEventListener('pagehide', saveLayout); document.addEventListener('visibilitychange', () => { if (document.hidden) saveLayout(); });
   setTimeout(() => { restoreLayout(); setInterval(saveLayout, 3000); }, 450);
   if (!motionOK) toast('Motion is off, so things will not stay put');
-});
+};
+window.__skVisionReady = true;
 }
 </script>
 </body>
