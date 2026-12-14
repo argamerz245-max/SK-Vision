@@ -135,6 +135,8 @@ button.sel{border-color:var(--acc);color:var(--acc)}
     <div class="row"><input id="castCode" placeholder="4-digit code from Mac" inputmode="numeric" maxlength="4" autocomplete="off"><button data-act="castGo">Connect</button></div>
     <h3>Browser</h3>
     <div class="row"><input id="wurl" placeholder="Website or search" inputmode="url" autocomplete="off" autocapitalize="off"><button data-act="wOpenUrl">Open</button></div>
+    <h3>Phone performance</h3>
+    <p style="margin:0;color:#cdd5ea;font-size:14px">Mobile-optimized: 1× rendering, 640×480 camera and reduced hand-tracking frequency to help prevent lag and overheating.</p>
     <h3>Screens</h3>
     <div class="row"><button data-act="recenter">Bring all here</button><button data-act="wx" id="bWx">Hide weather</button><button data-act="clearObj">Remove 3D objects</button><button data-act="skel">Hide hands</button><button data-act="swapLR">Swap left/right</button><button data-act="resetLayout">Reset layout</button><button data-act="beep">Sound test</button></div>
     <h3>Drawings</h3>
@@ -172,7 +174,8 @@ const $ = s => document.querySelector(s);
 const cam = $('#cam'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
 const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
 let W = innerWidth, H = innerHeight;
-const DPR = Math.min(devicePixelRatio || 1, 2);
+// Mobile-first rendering: avoid rendering a 2x/3x device-pixel canvas on mid-range phones.
+const DPR = Math.min(devicePixelRatio || 1, 1);
 const UP = new THREE.Vector3(0, 1, 0);
 
 /* ---------- renderers: CSS3D for screens, WebGL for 3D objects ---------- */
@@ -769,10 +772,12 @@ async function loadHands(st){
   try { hl = await HandLandmarker.createFromOptions(files, opts('GPU')); }
   catch { st('GPU busy, using CPU…'); hl = await HandLandmarker.createFromOptions(files, opts('CPU')); }
 }
-let handsPaused = false;
+let handsPaused = false, lastTrackAt = 0;
 function track(now){
-  if (handsPaused || !hl || cam.readyState < 2 || cam.currentTime === lastT) return;
-  lastT = cam.currentTime;
+  // Hand inference is the heaviest task on many phones. Cap it at ~12.5 FPS;
+  // the rest of the scene can still animate at the display refresh rate.
+  if (handsPaused || !hl || cam.readyState < 2 || cam.currentTime === lastT || now - lastTrackAt < 80) return;
+  lastT = cam.currentTime; lastTrackAt = now;
   try { res = hl.detectForVideo(cam, now); frames++; } catch {}
 }
 
@@ -1053,7 +1058,7 @@ $('#go').addEventListener('click', async () => {
   } catch { motionOK = false; }
   try {
     st('Opening camera…');
-    const s = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}});
+    const s = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 640}, height: {ideal: 480}}});
     cam.srcObject = s; await cam.play();
   } catch {
     st('Camera blocked. Open this link in Safari and allow camera access.'); $('#go').disabled = false; return;
